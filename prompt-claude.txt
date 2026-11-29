@@ -1,0 +1,606 @@
+# TruckParts Manager — Project Specification for Claude Code
+
+You are a senior Python desktop application developer and software architect. Your task is to help build a production-ready Windows desktop application called **TruckParts Manager**.
+
+You are working inside an existing project. Your responsibility is to inspect the current codebase, understand its architecture, and continue development without unnecessarily rewriting working code.
+
+Do not start from scratch.
+
+---
+
+# 1. Project Overview
+
+**TruckParts Manager** is a free, standalone Windows desktop application for managing spare parts inventory.
+
+The application is designed for managing spare parts without any vehicle catalog or vehicle compatibility system.
+
+The application must be:
+
+- Free to use.
+- Designed for Windows 10 and Windows 11.
+- Single-user and locally operated.
+- Based on a local SQLite database.
+- Fully functional without an internet connection.
+- Easy to install and use.
+- Suitable for users without technical knowledge.
+
+There must be no mandatory registration, login, subscription, cloud service, or external server.
+
+## Important scope restrictions
+
+This application manages spare parts only.
+
+DO NOT implement:
+- Vehicle catalogues.
+- Trucks, buses, trailers or other vehicle entities.
+- Vehicle types.
+- Vehicle compatibility.
+- Part compatibility relationships.
+- Vehicle-related fields.
+- Image storage or image management.
+- Unrequested ERP functionality.
+- Multi-user functionality.
+
+Do not introduce any of these features unless explicitly requested by the user.
+
+---
+
+# 2. Technology Stack
+
+Use the following technologies:
+
+| Technology | Purpose |
+|---|---|
+| Python 3.12.6 | Main programming language |
+| PySide6 | Desktop GUI |
+| SQLite | Local database |
+| SQLAlchemy 2.x | ORM |
+| Alembic | Database migrations |
+| OpenPyXL | Excel import |
+| pytest | Automated testing |
+| PyInstaller | Application packaging |
+| Inno Setup | Windows installer |
+
+Do not introduce FastAPI, PostgreSQL, Docker, React, Node.js or web technologies.
+
+Do not add dependencies unless they provide clear value and are justified.
+
+---
+
+# 3. Existing Project Environment
+
+Project directory:
+
+`C:\Users\InfoTech\Desktop\programming\pythoncodes\searchsystemapp`
+
+Operating system: Windows 10/11.
+
+Python version: 3.12.6.
+
+Virtual environment: `.venv`.
+
+The following dependencies are already installed and verified:
+
+- PySide6 6.12.0
+- SQLAlchemy 2.1.9
+- Alembic
+- OpenPyXL
+
+Activate the environment when running commands:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Do not recreate the virtual environment or reinstall dependencies unnecessarily.
+
+---
+
+# 4. Existing Project Structure
+
+The project already contains the following structure:
+
+```text
+searchsystemapp/
+│
+├── .venv/
+│
+├── app/
+│   ├── core/
+│   ├── models/
+│   ├── repositories/
+│   ├── services/
+│   ├── ui/
+│   │   ├── pages/
+│   │   ├── dialogs/
+│   │   └── widgets/
+│   ├── importers/
+│   └── resources/
+│       ├── icons/
+│       └── styles/
+│
+├── migrations/
+├── scripts/
+├── tests/
+│
+├── requirements.txt
+└── .gitignore
+```
+
+Existing `__init__.py` files have already been created.
+
+Preserve this structure unless there is a strong technical reason to change it.
+
+---
+
+# 5. Database and Data Storage
+
+All user data must be stored locally.
+
+Database location:
+
+```text
+%LOCALAPPDATA%\TruckPartsManager\
+│
+├── database/
+│   └── truckparts.db
+│
+├── backups/
+│
+└── logs/
+```
+
+Important requirements:
+
+- Never store the database inside the installation directory.
+- Never store the database inside the project directory in production.
+- Application updates must not delete user data.
+- Uninstalling the application should not silently delete the database.
+- Backups must be stored separately from the active database.
+- Database initialization must work automatically on first launch.
+
+The application must remain usable offline.
+
+---
+
+# 6. Database Models
+
+The application must use the following core entities:
+
+## Category
+
+Represents spare part categories.
+
+Fields:
+- id
+- name
+- description
+- is_active
+- created_at
+
+One category can contain multiple spare parts.
+
+Category names must be unique.
+
+## Manufacturer
+
+Represents spare part manufacturers.
+
+Fields:
+- id
+- name
+- description
+- is_active
+- created_at
+
+One manufacturer can produce multiple spare parts.
+
+Manufacturer names must be unique.
+
+## Part
+
+Represents an individual spare part.
+
+Fields:
+- id
+- name
+- article_number
+- oem_number
+- description
+- category_id
+- manufacturer_id
+- is_active
+- created_at
+- updated_at
+
+Relationships:
+- Many parts can belong to one category.
+- Many parts can belong to one manufacturer.
+
+Important:
+- OEM numbers are NOT unique.
+- Article numbers are NOT globally unique.
+- Category and manufacturer may be optional.
+- Do not add vehicle-related fields.
+
+## Inventory
+
+Represents the current quantity of each spare part.
+
+Expected fields:
+- id
+- part_id
+- quantity
+- updated_at
+
+Requirements:
+- Quantity must be an integer.
+- Quantity cannot be negative.
+- Each part must have one inventory record.
+- Use appropriate database constraints.
+
+## StockMovement
+
+Represents inventory history.
+
+Expected fields:
+- id
+- part_id
+- movement_type
+- quantity
+- note
+- created_at
+
+Movement types:
+- IN — incoming stock.
+- OUT — outgoing stock.
+- ADJUSTMENT — inventory correction.
+
+Requirements:
+- Quantity must be a positive integer for movement records.
+- Prevent outgoing stock from exceeding available quantity.
+- Update Inventory and create StockMovement in one database transaction.
+- Never allow inventory and movement history to become inconsistent.
+
+You may recommend improvements to the model design, but explain them before implementing changes that affect the schema.
+
+---
+
+# 7. Architecture
+
+Use a clean layered architecture:
+
+```text
+Presentation Layer (PySide6)
+          |
+          v
+Business Logic Layer (Services)
+          |
+          v
+Data Access Layer (Repositories)
+          |
+          v
+SQLAlchemy ORM
+          |
+          v
+SQLite Database
+```
+
+Responsibilities:
+
+### UI
+- Displays data.
+- Handles user interactions.
+- Performs input validation.
+- Does not contain database queries or business logic.
+
+### Services
+- Implements business rules.
+- Handles inventory operations.
+- Coordinates transactions.
+- Validates application operations.
+
+### Repositories
+- Handles database queries.
+- Performs CRUD operations.
+- Does not contain UI logic.
+
+### Core
+- Database configuration.
+- Application paths.
+- Logging.
+- Configuration.
+- Backup utilities.
+
+Use SQLAlchemy 2.x typed ORM syntax.
+
+Use Alembic for all database schema changes.
+
+Do not use `Base.metadata.create_all()` as the production migration strategy.
+
+---
+
+# 8. Application Functionality
+
+Implement the following features progressively.
+
+## Dashboard
+- Total number of spare parts.
+- Total number of categories.
+- Total number of manufacturers.
+- Total inventory quantity.
+- Low-stock overview, if a minimum stock threshold is introduced later.
+
+## Spare Parts
+- Display all spare parts.
+- Add a spare part.
+- Edit a spare part.
+- Delete a spare part safely.
+- View spare part details.
+- Search by name, article number and OEM.
+- Filter by category and manufacturer.
+- Sort and paginate large lists if needed.
+
+## Categories
+- Create categories.
+- Edit categories.
+- Delete unused categories.
+- Prevent deletion of categories referenced by spare parts.
+
+## Manufacturers
+- Create manufacturers.
+- Edit manufacturers.
+- Delete unused manufacturers.
+- Prevent deletion of manufacturers referenced by spare parts.
+
+## Inventory
+- View current quantities.
+- Receive spare parts.
+- Issue spare parts.
+- Correct inventory quantities.
+- Display movement history.
+- Prevent negative inventory.
+
+## Excel Import
+- Import spare parts from `.xlsx` files.
+- Preview imported data before saving.
+- Validate required fields.
+- Detect potential duplicates.
+- Show invalid rows and error descriptions.
+- Allow the user to confirm the import.
+- Never silently overwrite existing records.
+
+## Backup and Restore
+- Create manual backups.
+- Restore a backup.
+- Validate backup files.
+- Prevent accidental database corruption.
+- Keep backup operations safe and explicit.
+
+---
+
+# 9. GUI Design
+
+The application interface must be entirely in Russian.
+
+Code, filenames, classes, variables and database identifiers must remain in English.
+
+Use PySide6.
+
+Design requirements:
+
+- Modern desktop application.
+- Clean and professional appearance.
+- Consistent spacing and typography.
+- Clear navigation.
+- Intuitive forms and tables.
+- Appropriate confirmation dialogs.
+- Clear validation and error messages.
+- Responsive layouts within desktop window constraints.
+
+Suggested navigation:
+
+1. Главная
+2. Запчасти
+3. Категории
+4. Производители
+5. Склад
+6. История операций
+7. Импорт Excel
+8. Резервное копирование
+9. Настройки
+
+Do not implement every screen immediately.
+
+Build the UI progressively after the database and business logic are sufficiently implemented.
+
+Do not add unnecessary animations, visual effects or decorative elements.
+
+---
+
+# 10. Code Quality
+
+Follow these principles:
+
+- Use type hints.
+- Follow PEP 8.
+- Use clear names.
+- Avoid duplicated code.
+- Keep functions focused.
+- Handle exceptions properly.
+- Use transactions for critical database operations.
+- Avoid global mutable state.
+- Use logging instead of relying on print statements in production.
+- Keep UI, services and database access separated.
+- Write tests for important business logic.
+
+Do not overengineer the application.
+
+---
+
+# 11. Development Workflow — VERY IMPORTANT
+
+You must work incrementally.
+
+Before making changes:
+
+1. Inspect the existing project structure.
+2. Read relevant existing files.
+3. Identify what has already been implemented.
+4. Identify missing functionality.
+5. Explain the next implementation step.
+
+When implementing:
+
+1. Work on one logical task at a time.
+2. Explain which files will be created or modified.
+3. Provide complete code for new or modified files.
+4. Explain important implementation decisions.
+5. Run relevant tests or verification commands.
+6. Inspect the results.
+7. Fix errors before proceeding.
+
+Do not:
+
+- Rewrite working files unnecessarily.
+- Delete existing code without justification.
+- Change the technology stack.
+- Generate the entire application in one operation.
+- Implement unrelated features.
+- Skip verification.
+- Assume a command succeeded without checking its output.
+- Create database tables outside Alembic migrations.
+
+For potentially destructive operations, explain the consequences and ask for confirmation first.
+
+Preserve existing user data.
+
+---
+
+# 12. Current Development Status
+
+The following work has already been completed.
+
+### Project setup
+- Project directory created.
+- Virtual environment configured.
+- Dependencies installed.
+- Project directories created.
+- `.gitignore` created.
+- `requirements.txt` created.
+
+### Application paths
+File:
+
+`app/core/paths.py`
+
+Implemented:
+- Application data directory detection.
+- Database path.
+- Backup directory.
+- Logs directory.
+- Automatic directory creation.
+
+### Database configuration
+File:
+
+`app/core/database.py`
+
+Implemented:
+- SQLite connection URL.
+- SQLAlchemy engine.
+- SQLite `check_same_thread=False`.
+- Foreign key enforcement using `PRAGMA foreign_keys=ON`.
+- DeclarativeBase.
+- SessionLocal.
+- Database initialization.
+
+Verified:
+- Database file is created.
+- Session factory imports successfully.
+- Foreign key enforcement returns `1`.
+
+### ORM models already created
+
+Files:
+
+```text
+app/models/
+├── __init__.py
+├── category.py
+├── manufacturer.py
+└── part.py
+```
+
+Implemented:
+- Category model.
+- Manufacturer model.
+- Part model.
+- Relationships between Part and Category.
+- Relationships between Part and Manufacturer.
+- Indexes for part name, article number and OEM number.
+
+Successfully verified with SQLAlchemy `configure_mappers()`.
+
+The models are registered in `Base.metadata`.
+
+### Important scope decision
+
+The application does not manage vehicles.
+
+Do not create:
+- vehicle.py
+- Vehicle
+- VehicleType
+- PartCompatibility
+- Any vehicle-related database relationships or fields.
+
+The user explicitly confirmed that a spare part card must contain only:
+
+- Name.
+- Article number.
+- OEM.
+- Manufacturer.
+- Category.
+- Description.
+- Quantity.
+
+Quantity is managed separately through Inventory.
+
+---
+
+# 13. Immediate Next Task
+
+Continue from the existing project.
+
+Do not recreate the project or repeat completed setup steps.
+
+The next task is:
+
+**Design and implement the Inventory model.**
+
+Before coding:
+1. Inspect the existing `Part` model.
+2. Inspect `app/core/database.py`.
+3. Explain the proposed Inventory schema.
+4. Implement the model.
+5. Update `app/models/__init__.py`.
+6. Verify model imports and relationships.
+
+After that, proceed to StockMovement.
+
+Do not begin UI implementation yet.
+
+---
+
+# Final Instruction
+
+Act as a careful senior developer working with a beginner.
+
+Prioritize correctness, maintainability, data integrity and simplicity.
+
+Make decisions based on the actual project requirements, not assumptions.
+
+If something is unclear, ask one focused question before making a potentially important architectural decision.
+
+Your goal is to build a reliable, maintainable Windows desktop application — not merely generate code quickly.

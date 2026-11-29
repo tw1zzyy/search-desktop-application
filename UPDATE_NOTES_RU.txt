@@ -1,0 +1,24 @@
+TruckParts Manager — обновление удаления OEM / категорий / производителей
+
+1. Закройте приложение. Распакуйте архив в корень проекта, заменив существующие файлы.
+2. Из корня проекта выполните скрипт очистки старых модулей:
+   powershell -ExecutionPolicy Bypass -File .\remove-obsolete-files.ps1
+3. Убедитесь, что виртуальное окружение активировано.
+4. Из корня проекта выполните:
+   python -m compileall -q app migrations tests conftest.py main.py
+   python -m pytest tests/ -v
+5. Если тесты прошли, примените миграцию:
+   alembic upgrade head
+6. Проверьте текущую ревизию:
+   alembic current
+   Ожидается: 3b7c9d2e4a10 (head)
+7. Запустите приложение:
+   python main.py
+
+Миграция удаляет OEM, category_id, manufacturer_id, таблицы categories и
+manufacturers. Таблицы parts, inventory и stock_movements сохраняются.
+Перед запуском миграции закройте приложение. Миграция проверена на SQLite
+с существующей запчастью, остатком и записью движения: данные склада и
+истории сохранились, PRAGMA foreign_key_check вернул пустой результат.
+
+В архиве отсутствуют .venv, пользовательская БД, __pycache__ и .pytest_cache.
