@@ -1,6 +1,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QFileDialog,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -15,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from app.core.database import SessionLocal
 from app.services.inventory_service import InventoryService
+from app.services.excel_service import ExcelService
 from app.ui.dialogs.stock_movement_dialog import StockMovementDialog
 
 
@@ -51,6 +53,11 @@ class InventoryPage(QWidget):
         issue_button.setObjectName("SecondaryButton")
         issue_button.clicked.connect(lambda: self.open_movement("issue"))
         toolbar.addWidget(issue_button)
+
+        export_button = QPushButton("Экспорт Excel")
+        export_button.setObjectName("SecondaryButton")
+        export_button.clicked.connect(self.export_inventory)
+        toolbar.addWidget(export_button)
 
         layout.addLayout(toolbar)
 
@@ -160,3 +167,21 @@ class InventoryPage(QWidget):
                 "Ошибка",
                 f"Не удалось выполнить складскую операцию:\n{error}",
             )
+
+    def export_inventory(self):
+        file_path, _ = QFileDialog.getSaveFileName(
+            self, "Экспорт складских остатков", "skladskie-ostatki.xlsx", "Excel (*.xlsx)"
+        )
+        if not file_path:
+            return
+        try:
+            with SessionLocal() as session:
+                saved_path = ExcelService(session).export_inventory(file_path)
+            QMessageBox.information(
+                self, "Экспорт завершён", f"Складские остатки сохранены:\n{saved_path}"
+            )
+        except Exception as error:
+            QMessageBox.critical(
+                self, "Ошибка экспорта", f"Не удалось экспортировать остатки:\n{error}"
+            )
+

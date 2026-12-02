@@ -1,6 +1,8 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QFileDialog,
+    QPushButton,
     QComboBox,
     QHBoxLayout,
     QHeaderView,
@@ -16,6 +18,7 @@ from PySide6.QtWidgets import (
 from app.core.database import SessionLocal
 from app.models.stock_movement import MovementType
 from app.services.inventory_service import InventoryService
+from app.services.excel_service import ExcelService
 
 
 class HistoryPage(QWidget):
@@ -49,6 +52,11 @@ class HistoryPage(QWidget):
         self.type_filter.currentIndexChanged.connect(self.load_movements)
         self.type_filter.setMinimumWidth(160)
         toolbar.addWidget(self.type_filter)
+
+        export_button = QPushButton("Экспорт Excel")
+        export_button.setObjectName("SecondaryButton")
+        export_button.clicked.connect(self.export_movements)
+        toolbar.addWidget(export_button)
 
         layout.addLayout(toolbar)
 
@@ -125,3 +133,21 @@ class HistoryPage(QWidget):
                 "Ошибка загрузки",
                 f"Не удалось загрузить историю операций:\n{error}",
             )
+
+    def export_movements(self):
+        file_path, _ = QFileDialog.getSaveFileName(
+            self, "Экспорт истории операций", "istoriya-operatsiy.xlsx", "Excel (*.xlsx)"
+        )
+        if not file_path:
+            return
+        try:
+            with SessionLocal() as session:
+                saved_path = ExcelService(session).export_movements(file_path)
+            QMessageBox.information(
+                self, "Экспорт завершён", f"История операций сохранена:\n{saved_path}"
+            )
+        except Exception as error:
+            QMessageBox.critical(
+                self, "Ошибка экспорта", f"Не удалось экспортировать историю:\n{error}"
+            )
+

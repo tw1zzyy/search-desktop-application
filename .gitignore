@@ -16,12 +16,3 @@ build/
 # Environment and logs
 .env
 logs/
-
-# Files 
-appfor4part.zip
-project-source.zip
-prompt.txt
-prompt-claude.txt
-truckparts-manager-stage2.zip
-truckparts-manager-stage3.zip
-truckparts-manager-stage4.zip

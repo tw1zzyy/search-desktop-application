@@ -1,11 +1,12 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QFileDialog, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from app.core.database import SessionLocal
 from app.services.part_service import PartService
+from app.services.excel_service import ExcelService
 from app.ui.dialogs.part_dialog import PartDialog
 
 
@@ -34,6 +35,8 @@ class PartsPage(QWidget):
             ("＋  Добавить", "PrimaryButton", self.add_part),
             ("Изменить", "SecondaryButton", self.edit_part),
             ("Удалить", "DangerButton", self.deactivate_part),
+            ("Импорт Excel", "SecondaryButton", self.import_parts),
+            ("Экспорт Excel", "SecondaryButton", self.export_parts),
         ]:
             button = QPushButton(text)
             button.setObjectName(object_name)
@@ -115,3 +118,65 @@ class PartsPage(QWidget):
             self.load_parts()
         except ValueError as error:
             QMessageBox.warning(self, "Ошибка", str(error))
+
+    def export_parts(self):
+        file_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Экспорт запчастей",
+            "zapchasti.xlsx",
+            "Excel (*.xlsx)",
+        )
+        if not file_path:
+            return
+        try:
+            with SessionLocal() as session:
+                saved_path = ExcelService(session).export_parts(file_path)
+            QMessageBox.information(
+                self, "Экспорт завершён", f"Список запчастей сохранён:\n{saved_path}"
+            )
+        except Exception as error:
+            QMessageBox.critical(self, "Ошибка экспорта", f"Не удалось экспортировать запчасти:\n{error}")
+
+    def import_parts(self):
+        file_path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Импорт запчастей",
+            "",
+            "Excel (*.xlsx)",
+        )
+        if not file_path:
+            return
+
+        answer = QMessageBox.question(
+            self,
+            "Импорт запчастей",
+            "Будут добавлены только новые запчасти. Существующие записи и складские остатки не изменятся. Продолжить?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+            with SessionLocal() as session:
+                report = ExcelService(session).import_parts(file_path)
+            self.load_parts()
+            details = [
+                f"Добавлено запчастей: {report.imported}",
+                f"Пропущено строк: {report.skipped}",
+            ]
+            if report.errors:
+                details.append("\nОшибки:")
+                details.extend(report.errors[:12])
+                if len(report.errors) > 12:
+                    details.append(f"... и ещё {len(report.errors) - 12} ошибок.")
+            message = "\n".join(details)
+            if report.skipped:
+                QMessageBox.warning(self, "Импорт завершён с замечаниями", message)
+            else:
+                QMessageBox.information(self, "Импорт завершён", message)
+        except ValueError as error:
+            QMessageBox.warning(self, "Не удалось импортировать файл", str(error))
+        except Exception as error:
+            QMessageBox.critical(self, "Ошибка импорта", f"Не удалось импортировать запчасти:\n{error}")
+
