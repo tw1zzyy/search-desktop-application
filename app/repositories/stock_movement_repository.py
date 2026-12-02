@@ -1,9 +1,10 @@
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.inventory import Inventory
 from app.models.stock_movement import StockMovement, MovementType
+from app.models.part import Part
 
 
 class StockMovementRepository:
@@ -12,19 +13,48 @@ class StockMovementRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def get_all(self) -> list[StockMovement]:
-        """Return all stock movements with related inventory and parts."""
+    def get_all(
+        self,
+        movement_type: MovementType | None = None,
+        search: str | None = None,
+    ) -> list[StockMovement]:
+        """Return all movements, optionally filtered by type and part details."""
 
         statement = (
             select(StockMovement)
+            .join(StockMovement.inventory)
+            .join(Inventory.part)
             .options(
                 joinedload(StockMovement.inventory)
                 .joinedload(Inventory.part)
             )
-            .order_by(StockMovement.created_at.desc(), StockMovement.id.desc())
         )
 
-        return list(self.session.scalars(statement).all())
+        if movement_type is not None:
+            statement = statement.where(
+                StockMovement.movement_type == movement_type
+            )
+
+        search_term = (search or "").strip()
+        if search_term:
+            escaped = (
+                search_term.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            pattern = f"%{escaped.casefold()}%"
+            statement = statement.where(
+                or_(
+                    func.casefold(Part.name).like(pattern, escape="\\"),
+                    func.casefold(Part.article_number).like(pattern, escape="\\"),
+                )
+            )
+
+        statement = statement.order_by(
+            StockMovement.created_at.desc(),
+            StockMovement.id.desc(),
+        )
+        return list(self.session.scalars(statement).unique().all())
 
     def get_by_id(
         self,

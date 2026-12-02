@@ -1,62 +1,27 @@
-# Python bytecode and cache
+﻿.venv/
 __pycache__/
 *.py[cod]
-*$py.class
-
-# Virtual environments
-.venv/
-venv/
-env/
-ENV/
-
-# Environment variables and secrets
-.env
-.env.*
-!.env.example
-
-# Tests, coverage, and type-checker caches
 .pytest_cache/
-.coverage
-.coverage.*
-htmlcov/
-.tox/
-.nox/
-.mypy_cache/
-.pytype/
-.ruff_cache/
+.idea/
+.vscode/
+dist/
+build/
+*.spec
 
-# Local databases and database backups
+# Local database and user data
 *.db
 *.sqlite
 *.sqlite3
-*.db-journal
-*.sqlite-journal
-database/
-backups/
 
-# Application logs and runtime data
+# Environment and logs
+.env
 logs/
-*.log
 
-# Build and packaging output
-build/
-dist/
-*.spec
-*.manifest
-
-# IDE and editor settings
-.idea/
-.vscode/
-*.swp
-*.swo
-
-# Operating system files
-.DS_Store
-Thumbs.db
-Desktop.ini
-
-# Temporary and archive files
-*.tmp
-*.temp
-*.bak
-*.backup
+# Files 
+appfor4part.zip
+project-source.zip
+prompt.txt
+prompt-claude.txt
+truckparts-manager-stage2.zip
+truckparts-manager-stage3.zip
+truckparts-manager-stage4.zip

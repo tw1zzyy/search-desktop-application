@@ -107,3 +107,59 @@ def test_reject_issue_from_empty_inventory(db_session):
 
     assert service.get_by_part_id(part.id).quantity == 0
     assert service.get_history(part.id) == []
+
+
+def test_get_all_inventory_searches_by_part_name_and_article(db_session):
+    parts = PartService(db_session)
+    parts.create(name="Тормозной диск", article_number="BR-100")
+    parts.create(name="Масляный фильтр", article_number="OF-200")
+
+    service = InventoryService(db_session)
+
+    assert [item.part.name for item in service.get_all(search="тормоз")] == [
+        "Тормозной диск"
+    ]
+    assert [item.part.name for item in service.get_all(search="of-200")] == [
+        "Масляный фильтр"
+    ]
+
+
+def test_get_all_inventory_excludes_deactivated_parts(db_session):
+    part_service = PartService(db_session)
+    active = part_service.create(name="Active part")
+    inactive = part_service.create(name="Inactive part")
+    part_service.deactivate(inactive.id)
+
+    inventory = InventoryService(db_session).get_all()
+
+    assert [item.part_id for item in inventory] == [active.id]
+
+
+def test_get_all_movements_filters_by_type_and_part_search(db_session):
+    part_service = PartService(db_session)
+    brake = part_service.create(name="Brake Disc", article_number="BD-1")
+    part_service.create(name="Oil Filter", article_number="OF-1")
+
+    service = InventoryService(db_session)
+    service.receive(brake.id, 8, "Delivery")
+    service.issue(brake.id, 2, "Customer")
+    all_movements = service.get_all_movements()
+
+    assert len(all_movements) == 2
+    assert len(service.get_all_movements(MovementType.RECEIPT)) == 1
+    assert len(service.get_all_movements(MovementType.ISSUE, search="brake")) == 1
+    assert len(service.get_all_movements(search="BD-1")) == 2
+    assert service.get_all_movements(search="not found") == []
+
+
+def test_movement_search_escapes_like_wildcards(db_session):
+    part = PartService(db_session).create(
+        name="Part 100% complete",
+        article_number="A_100",
+    )
+    service = InventoryService(db_session)
+    service.receive(part.id, 3)
+
+    assert len(service.get_all_movements(search="100%")) == 1
+    assert len(service.get_all_movements(search="A_100")) == 1
+    assert service.get_all_movements(search="100X") == []

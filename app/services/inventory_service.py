@@ -1,4 +1,3 @@
-
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,26 +15,31 @@ class InventoryService:
         self.inventory_repository = InventoryRepository(session)
         self.movement_repository = StockMovementRepository(session)
 
-    def get_all(self) -> list[Inventory]:
-        """Return all inventory records."""
+    def get_all(self, search: str | None = None) -> list[Inventory]:
+        """Return active inventory records, optionally searched by part."""
 
-        return self.inventory_repository.get_all()
+        return self.inventory_repository.get_all(search=search, active_only=True)
+
+    def get_all_movements(
+        self,
+        movement_type: MovementType | None = None,
+        search: str | None = None,
+    ) -> list[StockMovement]:
+        """Return movement history with optional type and part search filters."""
+
+        return self.movement_repository.get_all(
+            movement_type=movement_type,
+            search=search,
+        )
 
     def get_by_part_id(self, part_id: int) -> Inventory:
-        """Return inventory for a specific part."""
-
         inventory = self.inventory_repository.get_by_part_id(part_id)
-
         if inventory is None:
             raise ValueError("Складская запись для этой запчасти не найдена.")
-
         return inventory
 
     def get_history(self, part_id: int) -> list[StockMovement]:
-        """Return movement history for a specific part."""
-
         inventory = self.get_by_part_id(part_id)
-
         return self.movement_repository.get_by_inventory_id(inventory.id)
 
     def receive(
@@ -47,12 +51,9 @@ class InventoryService:
         """Register incoming stock."""
 
         self._validate_quantity(quantity)
-
         inventory = self.get_by_part_id(part_id)
         comment = self._normalize_comment(comment)
-
         new_quantity = inventory.quantity + quantity
-
         inventory.quantity = new_quantity
 
         movement = self.movement_repository.create(
@@ -62,14 +63,12 @@ class InventoryService:
             quantity_after=new_quantity,
             comment=comment,
         )
-
         try:
             self.session.commit()
             self.session.refresh(movement)
         except IntegrityError:
             self.session.rollback()
             raise ValueError("Не удалось зарегистрировать поступление.")
-
         return movement
 
     def issue(
@@ -81,7 +80,6 @@ class InventoryService:
         """Register outgoing stock."""
 
         self._validate_quantity(quantity)
-
         inventory = self.get_by_part_id(part_id)
         comment = self._normalize_comment(comment)
 
@@ -92,9 +90,7 @@ class InventoryService:
             )
 
         new_quantity = inventory.quantity - quantity
-
         inventory.quantity = new_quantity
-
         movement = self.movement_repository.create(
             inventory_id=inventory.id,
             movement_type=MovementType.ISSUE,
@@ -102,33 +98,24 @@ class InventoryService:
             quantity_after=new_quantity,
             comment=comment,
         )
-
         try:
             self.session.commit()
             self.session.refresh(movement)
         except IntegrityError:
             self.session.rollback()
             raise ValueError("Не удалось зарегистрировать выдачу.")
-
         return movement
 
     @staticmethod
     def _validate_quantity(quantity: int) -> None:
-        """Validate the movement quantity."""
-
         if isinstance(quantity, bool) or not isinstance(quantity, int):
             raise ValueError("Количество должно быть целым числом.")
-
         if quantity <= 0:
             raise ValueError("Количество должно быть больше нуля.")
 
     @staticmethod
     def _normalize_comment(comment: str | None) -> str | None:
-        """Normalize an optional movement comment."""
-
         if comment is None:
             return None
-
         comment = comment.strip()
-
         return comment or None

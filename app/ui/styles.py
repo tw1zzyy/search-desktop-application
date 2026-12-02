@@ -99,7 +99,7 @@ QLabel#MutedText {
     font-size: 12px;
 }
 
-QLineEdit, QComboBox, QTextEdit {
+QLineEdit, QComboBox, QTextEdit, QSpinBox {
     background-color: #20252A;
     color: #E5E7EB;
     border: 1px solid #343B43;
@@ -108,7 +108,7 @@ QLineEdit, QComboBox, QTextEdit {
     selection-background-color: #267A59;
 }
 
-QLineEdit:focus, QComboBox:focus, QTextEdit:focus {
+QLineEdit:focus, QComboBox:focus, QTextEdit:focus, QSpinBox:focus {
     border: 1px solid #35C98A;
 }
 
