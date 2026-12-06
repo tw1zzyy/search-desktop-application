@@ -49,6 +49,10 @@ class DashboardPage(QWidget):
             parts_count = session.scalar(
                 select(func.count(Part.id)).where(Part.is_active.is_(True))
             ) or 0
-            quantity = session.scalar(select(func.coalesce(func.sum(Inventory.quantity), 0))) or 0
+            quantity = session.scalar(
+                select(func.coalesce(func.sum(Inventory.quantity), 0))
+                .join(Part, Inventory.part_id == Part.id)
+                .where(Part.is_active.is_(True))
+            ) or 0
         self.values["parts"].setText(f"{parts_count:,}".replace(",", " "))
         self.values["quantity"].setText(f"{quantity:,}".replace(",", " "))

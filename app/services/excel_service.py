@@ -33,18 +33,26 @@ class ExcelService:
 
     def export_parts(self, file_path: str | Path) -> Path:
         parts = self.session.scalars(
-            select(Part).where(Part.is_active.is_(True)).order_by(Part.name)
-        ).all()
+            select(Part)
+            .options(joinedload(Part.inventory))
+            .where(Part.is_active.is_(True))
+            .order_by(Part.name)
+        ).unique().all()
         rows = [
-            (part.name, part.article_number or "", part.description or "")
+            (
+                part.name,
+                part.article_number or "",
+                part.description or "",
+                part.inventory.quantity if part.inventory else 0,
+            )
             for part in parts
         ]
         return self._write_workbook(
             file_path,
             "Запчасти",
-            ["Название", "Артикул", "Описание"],
+            ["Название", "Артикул", "Описание", "Количество"],
             rows,
-            [32, 22, 60],
+            [32, 22, 60, 18],
         )
 
     def export_inventory(self, file_path: str | Path) -> Path:
@@ -162,6 +170,7 @@ class ExcelService:
                     name = self._cell_text(values, columns["name"], "Название")
                     article = self._optional_cell_text(values, columns.get("article"))
                     description = self._optional_cell_text(values, columns.get("description"))
+                    quantity = self._cell_quantity(values, columns.get("quantity"))
 
                     if not name:
                         raise ValueError("не заполнено название")
@@ -186,7 +195,22 @@ class ExcelService:
                     )
                     self.session.add(part)
                     self.session.flush()
-                    self.session.add(Inventory(part_id=part.id, quantity=0))
+
+                    inventory = Inventory(part_id=part.id, quantity=quantity)
+                    self.session.add(inventory)
+                    self.session.flush()
+
+                    # Keep the stock ledger consistent with the imported opening balance.
+                    if quantity > 0:
+                        self.session.add(
+                            StockMovement(
+                                inventory_id=inventory.id,
+                                movement_type=MovementType.RECEIPT,
+                                quantity=quantity,
+                                quantity_after=quantity,
+                                comment="Начальный остаток при импорте из Excel",
+                            )
+                        )
                     imported += 1
                     if article:
                         existing_articles.add(article.casefold())
@@ -213,6 +237,7 @@ class ExcelService:
             "name": ("название", "наименование", "name", "part name"),
             "article": ("артикул", "номер", "article", "article number"),
             "description": ("описание", "description"),
+            "quantity": ("количество", "остаток", "quantity", "stock quantity", "stock"),
         }
         result: dict[str, int | None] = {}
         for field_name, names in aliases.items():
@@ -225,6 +250,34 @@ class ExcelService:
                 "Не найдена обязательная колонка 'Название'. Используйте шаблон экспорта запчастей."
             )
         return result
+
+    @staticmethod
+    def _cell_quantity(values: tuple[Any, ...], index: int | None) -> int:
+        """Read an optional non-negative integer stock quantity; blank means zero."""
+
+        if index is None or index >= len(values) or values[index] is None:
+            return 0
+
+        value = values[index]
+        if isinstance(value, bool):
+            raise ValueError("количество должно быть целым неотрицательным числом")
+        if isinstance(value, int):
+            quantity = value
+        elif isinstance(value, float) and value.is_integer():
+            quantity = int(value)
+        elif isinstance(value, str):
+            normalized = value.strip().replace(" ", "")
+            if not normalized:
+                return 0
+            if not normalized.isdigit():
+                raise ValueError("количество должно быть целым неотрицательным числом")
+            quantity = int(normalized)
+        else:
+            raise ValueError("количество должно быть целым неотрицательным числом")
+
+        if quantity < 0:
+            raise ValueError("количество не может быть отрицательным")
+        return quantity
 
     @staticmethod
     def _cell_text(values: tuple[Any, ...], index: int | None, field_name: str) -> str:

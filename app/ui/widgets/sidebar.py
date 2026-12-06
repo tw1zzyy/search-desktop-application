@@ -1,5 +1,8 @@
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QButtonGroup, QLabel, QPushButton, QVBoxLayout, QWidget
+
+from app.core.resources import resource_path
 
 
 class Sidebar(QWidget):
@@ -20,11 +23,12 @@ class Sidebar(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 20, 16, 16)
         layout.setSpacing(5)
-        layout.addSpacing(25)
+        layout.addSpacing(12)
         self._add_navigation_button(layout, "dashboard", "Главная")
         self._add_navigation_button(layout, "parts", "Запчасти")
         self._add_navigation_button(layout, "inventory", "Остатки")
         self._add_navigation_button(layout, "history", "История операций")
+        self._add_navigation_button(layout, "database", "База данных")
         layout.addStretch()
         version = QLabel("Версия 0.1.0")
         version.setObjectName("MutedText")

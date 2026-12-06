@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.database import SessionLocal
-from app.services.part_service import PartService
+from app.services.part_service import InactivePartExists, PartService
 
 
 class PartDialog(QDialog):
@@ -83,5 +83,20 @@ class PartDialog(QDialog):
                 else:
                     service.update(part_id=self.part_id, **data)
             self.accept()
+        except InactivePartExists as error:
+            answer = QMessageBox.question(
+                self,
+                "Запчасть уже удалена",
+                f"Запчасть «{error.part_name}» с таким артикулом уже есть в базе, но помечена как удалённая.\n\nВосстановить её? Старый остаток будет сброшен до 0, история операций сохранится.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer == QMessageBox.StandardButton.Yes:
+                try:
+                    with SessionLocal() as session:
+                        PartService(session).restore(error.part_id)
+                    self.accept()
+                except ValueError as restore_error:
+                    QMessageBox.warning(self, "Не удалось восстановить запчасть", str(restore_error))
         except ValueError as error:
             QMessageBox.warning(self, "Не удалось сохранить запчасть", str(error))

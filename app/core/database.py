@@ -3,7 +3,7 @@ from pathlib import Path
 from sqlalchemy import URL, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-from app.core.paths import ensure_app_directories
+from app.core.paths import ensure_app_directories, get_database_file
 
 
 def configure_sqlite_connection(dbapi_connection, connection_record) -> None:
@@ -29,7 +29,7 @@ paths = ensure_app_directories()
 # Database connection URL.
 database_url = URL.create(
     drivername="sqlite",
-    database=str(paths.database_file),
+    database=str(get_database_file()),
 )
 
 # SQLAlchemy engine.
@@ -62,4 +62,4 @@ def initialize_database() -> Path:
     with engine.connect() as connection:
         connection.exec_driver_sql("SELECT 1")
 
-    return paths.database_file
+    return get_database_file()

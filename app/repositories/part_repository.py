@@ -49,6 +49,18 @@ class PartRepository:
             statement = statement.where(Part.is_active.is_(True))
         return list(self.session.scalars(statement).unique().all())
 
+
+    def get_by_article_number(self, article_number: str) -> Part | None:
+        normalized = article_number.strip().casefold()
+        if not normalized:
+            return None
+        statement = (
+            select(Part)
+            .options(joinedload(Part.inventory))
+            .where(func.casefold(Part.article_number) == normalized)
+        )
+        return self.session.scalars(statement).unique().first()
+
     def create(
         self, name: str, article_number: str | None = None,
         description: str | None = None,

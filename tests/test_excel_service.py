@@ -10,17 +10,18 @@ from app.services.part_service import PartService
 
 
 def test_export_parts_creates_excel_file(db_session, tmp_path):
-    PartService(db_session).create(
+    part = PartService(db_session).create(
         name="Тормозной диск", article_number="BR-100", description="Передний"
     )
+    InventoryService(db_session).receive(part.id, 6, "Initial stock")
 
     path = ExcelService(db_session).export_parts(tmp_path / "parts.xlsx")
 
     workbook = load_workbook(path, data_only=True)
     sheet = workbook.active
     assert list(sheet.values) == [
-        ("Название", "Артикул", "Описание"),
-        ("Тормозной диск", "BR-100", "Передний"),
+        ("Название", "Артикул", "Описание", "Количество"),
+        ("Тормозной диск", "BR-100", "Передний", 6),
     ]
     assert sheet.freeze_panes == "A2"
     workbook.close()
@@ -65,12 +66,12 @@ def test_import_parts_adds_new_parts_and_skips_invalid_or_duplicate_rows(
 
     workbook = Workbook()
     sheet = workbook.active
-    sheet.append(["Название", "Артикул", "Описание"])
-    sheet.append(["New part", "NEW-1", "Imported description"])
-    sheet.append(["Duplicate in DB", "ex-1", "Must be skipped"])
-    sheet.append(["Duplicate in file", "NEW-1", "Must be skipped"])
-    sheet.append([None, "NO-NAME", "Missing name"])
-    sheet.append(["No article", None, "Optional article"])
+    sheet.append(["Название", "Артикул", "Описание", "Количество"])
+    sheet.append(["New part", "NEW-1", "Imported description", 5])
+    sheet.append(["Duplicate in DB", "ex-1", "Must be skipped", 9])
+    sheet.append(["Duplicate in file", "NEW-1", "Must be skipped", 3])
+    sheet.append([None, "NO-NAME", "Missing name", 2])
+    sheet.append(["No article", None, "Optional article", None])
     file_path = tmp_path / "import.xlsx"
     workbook.save(file_path)
     workbook.close()
@@ -93,10 +94,21 @@ def test_import_parts_adds_new_parts_and_skips_invalid_or_duplicate_rows(
     no_article = next(part for part in parts if part.name == "No article")
     assert db_session.scalar(
         select(Inventory.quantity).where(Inventory.part_id == new_part.id)
-    ) == 0
+    ) == 5
     assert db_session.scalar(
         select(Inventory.quantity).where(Inventory.part_id == no_article.id)
     ) == 0
+
+    from app.models.stock_movement import MovementType, StockMovement
+    imported_movement = db_session.scalar(
+        select(StockMovement).where(StockMovement.inventory_id == db_session.scalar(
+            select(Inventory.id).where(Inventory.part_id == new_part.id)
+        ))
+    )
+    assert imported_movement is not None
+    assert imported_movement.movement_type == MovementType.RECEIPT
+    assert imported_movement.quantity == 5
+    assert imported_movement.quantity_after == 5
 
 
 def test_import_parts_requires_name_column(db_session, tmp_path):
@@ -125,3 +137,28 @@ def test_import_parts_accepts_english_headers(db_session, tmp_path):
     part = db_session.scalar(select(Part).where(Part.article_number == "OF-1"))
     assert part is not None
     assert part.name == "Oil Filter"
+
+
+def test_import_parts_rejects_invalid_quantities_without_importing_row(db_session, tmp_path):
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["Название", "Артикул", "Количество"])
+    sheet.append(["Negative stock", "NEG-1", -1])
+    sheet.append(["Fractional stock", "FRAC-1", 1.5])
+    sheet.append(["Valid stock", "OK-1", 4])
+    file_path = tmp_path / "invalid-quantities.xlsx"
+    workbook.save(file_path)
+    workbook.close()
+
+    report = ExcelService(db_session).import_parts(file_path)
+
+    assert report.imported == 1
+    assert report.skipped == 2
+    assert len(report.errors) == 2
+    valid_part = db_session.scalar(select(Part).where(Part.article_number == "OK-1"))
+    assert valid_part is not None
+    assert db_session.scalar(
+        select(Inventory.quantity).where(Inventory.part_id == valid_part.id)
+    ) == 4
+    assert db_session.scalar(select(Part).where(Part.article_number == "NEG-1")) is None
+    assert db_session.scalar(select(Part).where(Part.article_number == "FRAC-1")) is None
